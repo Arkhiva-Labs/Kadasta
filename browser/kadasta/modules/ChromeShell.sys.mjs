@@ -14,6 +14,9 @@ export function attachChromeShell(window) {
 class ChromeShell {
   #window; #document; #rooms; #grid; #overview; #button; #close;
   #focusBefore; #open = false; #generation = 0; #cache = new Map();
+  #observer = null;
+  #jobs = [];
+  #running = 0;
   #previewFailures = new Map();
   #onRooms; #onKeys;
   #onPromptStart; #onPromptEnd; #promptOverview = false;
@@ -64,7 +67,7 @@ class ChromeShell {
     this.#window.addEventListener("kadasta-room-prompt-opening", this.#onPromptStart);
     this.#window.addEventListener("kadasta-room-prompt-closed", this.#onPromptEnd);
     this.#window.addEventListener("unload", () => {
-      this.#generation++;
+      this.#generation++; this.#clearPreviews();
       this.#window.removeEventListener("kadasta-rooms-changed", this.#onRooms);
       this.#window.removeEventListener("keydown", this.#onKeys, true);
       this.#window.removeEventListener("kadasta-room-prompt-opening", this.#onPromptStart);
@@ -86,17 +89,17 @@ class ChromeShell {
   closeOverview() {
     if (!this.#open) return;
     this.#open = false; this.#generation++; this.#overview.hidden = true;
+    this.#clearPreviews();
     this.#document.documentElement.removeAttribute("kadasta-overview-open");
     this.#button.removeAttribute("checked"); this.#button.setAttribute("aria-expanded", "false");
-    const state = this.#rooms.snapshot();
     const selector = this.#document.getElementById("kadasta-rooms");
-    selector.setAttribute("label", "Rooms: " + state.rooms.find(room => room.id === state.activeRoomId).name);
+    selector.setAttribute("label", "Rooms: " + this.#rooms.activeRoomName);
     if (this.#focusBefore?.isConnected && this.#focusBefore.getBoundingClientRect().width > 0) this.#focusBefore.focus();
     else this.#window.gBrowser.selectedBrowser.focus();
   }
   toggleOverview() { if (this.#open) this.closeOverview(); else this.openOverview(); }
   snapshot() {
-    return { overviewOpen: this.#open, roomCount: this.#rooms.snapshot().rooms.length,
+    return { overviewOpen: this.#open, roomCount: this.#rooms.roomCount,
       cardCount: this.#grid.querySelectorAll("[data-room-id]").length,
       width: this.#window.innerWidth, height: this.#window.innerHeight,
       previewCount: this.#grid.querySelectorAll("canvas").length,
@@ -105,9 +108,40 @@ class ChromeShell {
   }
 
   #element(name) { return this.#document.createElementNS(XHTML, name); }
+  #clearPreviews() {
+    this.#observer?.disconnect();
+    this.#observer = null;
+    this.#jobs.length = 0;
+    this.#grid.replaceChildren();
+  }
+
+  #drain() {
+    while (this.#open && this.#running < 2 && this.#jobs.length) {
+      const job = this.#jobs.shift();
+      if (job.generation !== this.#generation || !job.page.isConnected || !job.visible) continue;
+      job.started = true;
+      this.#running++;
+      void this.#capture(job.room, job.page, job.generation, job.key)
+        .catch(() => this.#previewFailures.set(job.room.id, "Preview unavailable"))
+        .finally(() => { this.#running--; this.#drain(); });
+    }
+  }
+
   #render() {
+    this.#clearPreviews();
+    const jobs = new WeakMap();
+    if (this.#window.IntersectionObserver) {
+      this.#observer = new this.#window.IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const job = jobs.get(entry.target);
+          if (!job || job.generation !== this.#generation) continue;
+          job.visible = entry.isIntersecting;
+          if (job.visible && !job.started && !this.#jobs.includes(job)) this.#jobs.push(job);
+        }
+        this.#drain();
+      });
+    }
     const generation = ++this.#generation;
-    const state = this.#rooms.snapshot();
     const rooms = this.#rooms.previewTabs();
     const selector = this.#document.getElementById("kadasta-rooms");
     selector.setAttribute("label", `${rooms.length} ${rooms.length === 1 ? "Room" : "Rooms"}`);
@@ -117,7 +151,7 @@ class ChromeShell {
       const card = this.#element("div"); card.className = "kd-room-card";
       const button = this.#element("button"); button.className = "kd-room-preview";
       button.dataset.roomId = room.id; button.setAttribute("aria-label", `Open ${room.name}, ${room.tabCount} tabs`);
-      button.setAttribute("aria-current", String(room.id === state.activeRoomId));
+      button.setAttribute("aria-current", String(room.id === this.#rooms.activeRoomId));
       button.addEventListener("click", () => { this.#rooms.switchRoom(room.id); this.closeOverview(); });
       const chrome = this.#element("div"); chrome.className = "kd-preview-chrome"; chrome.setAttribute("aria-hidden", "true");
       const tabs = this.#element("div"); tabs.className = "kd-preview-tabs";
@@ -127,8 +161,16 @@ class ChromeShell {
       address.textContent = this.#address(room.tab?.linkedBrowser?.currentURI?.spec);
       chrome.append(tabs, address);
       const page = this.#element("div"); page.className = "kd-preview-page";
+      const browser = room.tab && !room.tab.hasAttribute("pending") ? room.tab.linkedBrowser : null;
+      const key = browser?.browsingContext?.currentWindowGlobal?.innerWindowId;
       const cached = this.#cache.get(room.id);
-      if (cached) page.appendChild(cached);
+      this.#cache.delete(room.id);
+      const reuse = key && cached?.key === key && cached.uri === browser.currentURI?.spec &&
+        Date.now() - cached.at < 3000;
+      if (reuse) {
+        page.appendChild(cached.canvas);
+        this.#cache.set(room.id, cached);
+      }
       else {
         const placeholder = this.#element("div"); placeholder.className = "kd-preview-placeholder";
         const heading = this.#element("strong"); heading.textContent = room.name;
@@ -140,13 +182,19 @@ class ChromeShell {
       const name = this.#element("span"); name.className = "kd-room-name"; name.textContent = room.name;
       const count = this.#element("span"); count.className = "kd-room-count"; count.textContent = `${room.tabCount} ${room.tabCount === 1 ? "tab" : "tabs"}`;
       caption.append(name, count); card.appendChild(caption); this.#grid.appendChild(card);
-      if (room.tab && !room.tab.hasAttribute("pending")) void this.#capture(room, page, generation);
+      if (browser && !reuse) {
+        const job = { room, page, generation, key, visible: !this.#observer, started: false };
+        jobs.set(card, job);
+        if (this.#observer) this.#observer.observe(card);
+        else this.#jobs.push(job);
+      }
     }
     const add = this.#element("button"); add.id = "kadasta-overview-new";
     add.setAttribute("aria-label", "New room"); add.title = "New room";
     const plus = this.#element("span"); plus.textContent = "+"; plus.setAttribute("aria-hidden", "true"); add.appendChild(plus);
     add.addEventListener("click", () => this.#createForm(add));
     this.#grid.appendChild(add);
+    this.#drain();
     const live = new Set(rooms.map(room => room.id));
     for (const id of this.#cache.keys()) if (!live.has(id)) this.#cache.delete(id);
   }
@@ -173,7 +221,9 @@ class ChromeShell {
     add.replaceWith(form); input.focus();
   }
 
-  async #capture(room, page, generation) {
+  async #capture(room, page, generation, key) {
+    if (room.tab.closing || room.tab.hasAttribute("pending")) return;
+    const uri = room.tab.linkedBrowser?.currentURI?.spec;
     const canvas = this.#element("canvas");
     const browser = room.tab.linkedBrowser;
     // Hidden tab panels report zero document dimensions to PageThumbs' actor.
@@ -182,7 +232,7 @@ class ChromeShell {
     const viewport = this.#window.gBrowser.selectedBrowser.getBoundingClientRect();
     const width = browser.clientWidth || viewport.width || this.#window.innerWidth;
     const height = browser.clientHeight || viewport.height || this.#window.innerHeight - 84;
-    const scale = Math.min(720 / width, 1);
+    const scale = Math.min(480 / width, 320 / height, 1);
     let timer;
     let image;
     let abandoned = false;
@@ -193,13 +243,18 @@ class ChromeShell {
         capture,
         new Promise(resolve => { timer = this.#window.setTimeout(() => resolve(null), 2500); }),
       ]);
+      if (!this.#open || generation !== this.#generation || !page.isConnected ||
+          browser.currentURI?.spec !== uri || browser.browsingContext?.currentWindowGlobal?.innerWindowId !== key) return;
       if (!image) { this.#previewFailures.set(room.id, "Thumbnail deadline exceeded"); return; }
-      if (!this.#open || generation !== this.#generation || !page.isConnected) return;
+
       canvas.width = image.width; canvas.height = image.height;
       canvas.getContext("2d").drawImage(image, 0, 0);
       canvas.setAttribute("aria-hidden", "true");
       page.replaceChildren(canvas);
-      this.#cache.set(room.id, canvas);
+      if (key) {
+        this.#cache.set(room.id, { canvas, key, uri, at: Date.now() });
+        while (this.#cache.size > 8) this.#cache.delete(this.#cache.keys().next().value);
+      }
       this.#previewFailures.delete(room.id);
     } catch (error) { this.#previewFailures.set(room.id, String(error.message).slice(0, 240)); }
     finally { abandoned = true; this.#window.clearTimeout(timer); image?.close(); }

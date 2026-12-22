@@ -34,6 +34,51 @@ class RoomsController {
   #timer = null;
   #saved = null;
   #listeners = [];
+  #sleep = new Map();
+  #sleepTimer = null;
+
+  // One opt-in per document. Never infer that an arbitrary page is safe to discard.
+  allowSleep(tab) {
+    if (this.#sleep.delete(tab)) return;
+    const browser = tab.linkedBrowser;
+    const id = browser?.browsingContext?.currentWindowGlobal?.innerWindowId;
+    if (!id || !this.#canSleep(tab, true)) throw new Error("This tab cannot be unloaded.");
+    this.#sleep.set(tab, { id, uri: browser.currentURI.spec, since: null });
+    this.#scheduleSleep();
+  }
+
+  #canSleep(tab, selecting = false) {
+    if (!tab || tab.closing || tab.pinned || isAgentTab(tab) ||
+        (!selecting && (tab === this.#browser.selectedTab || tab.multiselected)) ||
+        ["pending", "busy", "soundplaying", "muted", "sharing", "pictureinpicture", "activemedia-blocked",
+         "attention", "undiscardable"].some(name => tab.hasAttribute(name))) return false;
+    const browser = tab.linkedBrowser;
+    return !!browser?.isRemoteBrowser && !browser.audioMuted && !browser.webProgress?.isLoadingDocument &&
+      /^https?:/i.test(browser.currentURI?.spec) && typeof this.#browser.discardBrowser === "function";
+  }
+
+  #scheduleSleep() {
+    const now = Date.now();
+    this.#window.clearTimeout(this.#sleepTimer);
+    let next = Infinity;
+    for (const [tab, item] of this.#sleep) {
+      if (tab.closing || !tab.isConnected || tab.hasAttribute("pending") ||
+          tab.linkedBrowser?.browsingContext?.currentWindowGlobal?.innerWindowId !== item.id ||
+          tab.linkedBrowser?.currentURI?.spec !== item.uri) {
+        this.#sleep.delete(tab);
+        continue;
+      }
+      if (tab === this.#browser.selectedTab) { item.since = null; continue; }
+      item.since ??= now;
+      const remaining = item.since + 15 * 60_000 - now;
+      if (remaining > 0) { next = Math.min(next, remaining); continue; }
+      this.#sleep.delete(tab);
+      if (this.#canSleep(tab)) {
+        try { this.#browser.discardBrowser(tab); } catch (error) { Cu.reportError(error); }
+      }
+    }
+    this.#sleepTimer = Number.isFinite(next) ? this.#window.setTimeout(() => this.#scheduleSleep(), next) : null;
+  }
 
   constructor(window) {
     this.#window = window;
@@ -67,6 +112,7 @@ class RoomsController {
       this.#listeners.push([type, listener]);
     }
     this.#window.addEventListener("unload", () => {
+      this.#window.clearTimeout(this.#sleepTimer); this.#sleep.clear();
       this.#window.clearTimeout(this.#timer);
       for (const [type, listener] of this.#listeners) this.#browser.tabContainer.removeEventListener(type, listener);
       controllers.delete(this.#window);
@@ -74,13 +120,37 @@ class RoomsController {
     this.#synchronize(true);
   }
 
+  get activeRoomId() { return this.#state.activeRoomId; }
+  get activeRoomName() { return this.#state.get(this.activeRoomId).name; }
+  get roomCount() { return this.#state.rooms.length; }
+
+  // Only retain metadata for this read. SessionStore remains authoritative.
+  #roomRows(tabs, withPreview = false, tabDetails = null) {
+    const rows = this.#state.rooms.map(({ id, name }) => ({ id, name, tabCount: 0 }));
+    const byId = new Map(rows.map((row, i) => [row.id, { row, last: this.#state.rooms[i].lastTabId, found: false }]));
+    if (withPreview) for (const row of rows) row.tab = null;
+    for (const tab of tabs) {
+      const roomId = tab.pinned ? null : this.#roomId(tab);
+      if (tabDetails) tabDetails.push({ roomId, hidden: tab.hidden, selected: tab === this.#browser.selectedTab,
+        pinned: tab.pinned, url: tab.linkedBrowser?.currentURI?.spec ?? "about:blank" });
+      const entry = byId.get(roomId);
+      if (!entry) continue;
+      entry.row.tabCount++;
+      if (withPreview && !entry.found) {
+        entry.row.tab ??= tab;
+        if (this.#tabId(tab) === entry.last) {
+          entry.row.tab = tab;
+          entry.found = true;
+        }
+      }
+    }
+    return rows;
+  }
+
   snapshot() {
-    const tabs = this.#tabs();
-    return {
-      activeRoomId: this.#state.activeRoomId,
-      rooms: this.#state.rooms.map(room => ({ id: room.id, name: room.name, tabCount: tabs.filter(tab => !tab.pinned && this.#roomId(tab) === room.id).length })),
-      tabs: tabs.map(tab => ({ roomId: tab.pinned ? null : this.#roomId(tab), hidden: tab.hidden, selected: tab === this.#browser.selectedTab, pinned: tab.pinned, url: tab.linkedBrowser?.currentURI?.spec ?? "about:blank" })),
-    };
+    const tabs = [];
+    const rooms = this.#roomRows(this.#tabs(), false, tabs);
+    return { activeRoomId: this.activeRoomId, rooms, tabs };
   }
 
   createRoom(name) {
@@ -90,15 +160,10 @@ class RoomsController {
   }
 
   previewTabs() {
-    const tabs = this.#tabs();
-    return this.#state.rooms.map(room => {
-      const own = tabs.filter(tab => !tab.pinned && this.#roomId(tab) === room.id);
-      return { id: room.id, name: room.name, tabCount: own.length,
-        tab: own.find(tab => this.#tabId(tab) === room.lastTabId) ?? own[0] ?? null };
-    });
+    return this.#roomRows(this.#tabs(), true);
   }
 
-  renameRoom(id, name) { this.#state.rename(id, name); this.save(); this.#renderMenu(); }
+  renameRoom(id, name) { this.#state.rename(id, name); this.save(); this.#refreshOpenMenu(); }
 
   switchRoom(id) {
     this.#rememberSelected();
@@ -134,9 +199,9 @@ class RoomsController {
 
   #tabs() { return [...this.#browser.tabs].filter(tab => !tab.closing && !isAgentTab(tab)); }
   #roomId(tab) { return SessionStore.getCustomTabValue(tab, ROOM_KEY); }
-  #assign(tab, roomId) {
-    if (this.#roomId(tab) !== roomId) SessionStore.setCustomTabValue(tab, ROOM_KEY, roomId);
-    tab.setAttribute("kadasta-room-id", roomId);
+  #assign(tab, roomId, current = this.#roomId(tab)) {
+    if (current !== roomId) SessionStore.setCustomTabValue(tab, ROOM_KEY, roomId);
+    if (tab.getAttribute("kadasta-room-id") !== roomId) tab.setAttribute("kadasta-room-id", roomId);
     this.#tabId(tab);
   }
   #tabId(tab) {
@@ -162,14 +227,18 @@ class RoomsController {
     try {
       const roomId = this.#state.activeRoomId;
       const ids = new Set(this.#state.rooms.map(room => room.id));
-      for (const tab of this.#tabs()) {
+      const tabs = this.#tabs();
+      for (const tab of tabs) {
         if (tab.pinned) {
           SessionStore.deleteCustomTabValue(tab, ROOM_KEY);
           SessionStore.deleteCustomTabValue(tab, HIDDEN_KEY);
           tab.removeAttribute("kadasta-room-id");
-        } else this.#assign(tab, ids.has(this.#roomId(tab)) ? this.#roomId(tab) : roomId);
+        } else {
+          const current = this.#roomId(tab);
+          this.#assign(tab, ids.has(current) ? current : roomId, current);
+        }
       }
-      let target = this.#tabs().filter(tab => !tab.pinned && this.#roomId(tab) === roomId && !this.#extensionHidden(tab));
+      let target = tabs.filter(tab => !tab.pinned && this.#roomId(tab) === roomId && !this.#extensionHidden(tab));
       if (!target.length) {
         const tab = this.#browser.addTab("about:blank", { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), skipAnimation: true });
         this.#assign(tab, roomId); target = [tab];
@@ -186,11 +255,14 @@ class RoomsController {
         if (tab.hidden) SessionStore.setCustomTabValue(tab, HIDDEN_KEY, "1");
         // Pinned/sharing tabs intentionally remain visible; Rooms are not identities.
       }
-      this.save(); this.#renderMenu();
+      this.save(); this.#refreshOpenMenu();
     } finally { this.#updating = false; }
+    if (this.#sleep.size) this.#scheduleSleep();
   }
 
   #onTabEvent(event) {
+    if (event.type === "TabClose") this.#sleep.delete(event.target);
+    if (event.type === "TabSelect" && this.#sleep.has(event.target)) this.#sleep.get(event.target).since = null;
     if (this.#updating) return;
     if (event.type === "TabSelect") {
       const tab = event.target;
@@ -229,11 +301,16 @@ class RoomsController {
       this.#window.dispatchEvent(new this.#window.CustomEvent("kadasta-room-prompt-closed", { detail: { created: changed && !rename } }));
     }
   }
+  #refreshOpenMenu() {
+    // popupshowing always builds fresh items for a closed menu.
+    if (this.#popup?.state === "open" || this.#popup?.state === "showing") this.#renderMenu();
+  }
+
   #renderMenu() {
     if (!this.#popup) return;
     const document = this.#window.document;
     this.#popup.replaceChildren();
-    for (const room of this.snapshot().rooms) {
+    for (const room of this.#roomRows(this.#tabs())) {
       const item = this.#item(`${room.name} (${room.tabCount})`, "kadasta-room-" + room.id, () => this.switchRoom(room.id));
       item.setAttribute("type", "radio"); item.setAttribute("name", "kadasta-rooms");
       item.setAttribute("checked", String(room.id === this.#state.activeRoomId));
@@ -251,6 +328,18 @@ class RoomsController {
     for (const room of this.#state.rooms) if (room.id !== this.#state.activeRoomId) destinations.appendChild(this.#item(room.name, "kadasta-room-move-" + room.id, () => this.moveTab(this.#browser.selectedTab, room.id)));
     move.appendChild(destinations); this.#popup.appendChild(move);
     this.#popup.appendChild(document.createXULElement("menuseparator"));
+    const selected = this.#browser.selectedTab;
+    const enrolled = this.#sleep.has(selected);
+    const sleep = this.#item(enrolled ? "Keep this tab loaded" : "Unload this tab after 15 min in background…",
+      "kadasta-room-sleep", () => {
+        if (selected !== this.#browser.selectedTab) return;
+        if (this.#sleep.has(selected) || Services.prompt.confirm(this.#window, "Unload this tab once?",
+          "Only for idle reading pages. Unsaved forms, uploads and other live state may be lost. Continue?")) {
+          if (selected === this.#browser.selectedTab) this.allowSleep(selected);
+        }
+      });
+    sleep.disabled = !enrolled && !this.#canSleep(selected, true);
+    this.#popup.appendChild(sleep);
     const remove = this.#item("Remove room (keep tabs)", "kadasta-room-delete", () => this.deleteRoom(this.#state.activeRoomId));
     remove.disabled = this.#state.rooms.length === 1;
     this.#popup.appendChild(remove);

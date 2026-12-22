@@ -3,8 +3,8 @@ import { applyButtonBranding } from "resource://kadasta/Branding.sys.mjs";
 import { setInterval, clearInterval, setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 import { encodeFrame, readFrame, id } from "resource://kadasta/Wire.sys.mjs";
 import { RUNTIME_PROTOCOL, validateRuntime } from "resource://kadasta/RuntimeWire.sys.mjs";
-import { attachAgentHost } from "resource://kadasta/AgentHost.sys.mjs";
-import { SharedAgentSession } from "resource://kadasta/SharedAgentSession.sys.mjs";
+
+
 import { isAgentWindow } from "resource://kadasta/AgentOwnership.sys.mjs";
 
 let active;
@@ -190,7 +190,12 @@ class RuntimeSession {
   }
 
   async handleSharedWorkerAction(message) {
-    if (!this.config.sharedProfile || this.config.role !== "user" || !this.sharedAgent) throw new Error("Shared workspace assignment mismatch");
+    if (!this.config.sharedProfile || this.config.role !== "user") throw new Error("Shared workspace assignment mismatch");
+    if (!this.sharedAgent) {
+      const { SharedAgentSession } = ChromeUtils.importESModule("resource://kadasta/SharedAgentSession.sys.mjs");
+      this.sharedAgent = new SharedAgentSession(() => [...windows].find(candidate => !candidate.closed), this.config,
+        snapshot => { void this.sharedStatus(snapshot).catch(() => this.fail()); });
+    }
     if (message.action === "stop_worker") this.agentRequest = null;
     try { await this.sharedAgent.action(message.action, message.generation); }
     catch {
@@ -304,7 +309,7 @@ export async function attachRuntime(window, config) {
   }
   let agentHost = null;
   if (config.role === "user") attachMonitor(window, config);
-  else if (config.role === "worker" && config.headless) agentHost = attachAgentHost(window, config);
+  else if (config.role === "worker" && config.headless) agentHost = ChromeUtils.importESModule("resource://kadasta/AgentHost.sys.mjs").attachAgentHost(window, config);
   else if (!config.headless) {
     const label = window.document.createXULElement("label"); label.setAttribute("value", "KADASTA WORKER LOGIN PROFILE — sign in here, then close this window before starting headless mode.");
     label.style.cssText = "padding:10px;background:#17202b;color:white;font-weight:bold;";
@@ -313,10 +318,6 @@ export async function attachRuntime(window, config) {
   if (!active) {
     active = new RuntimeSession(config);
     active.agentHost = agentHost;
-    if (config.sharedProfile && config.role === "user") {
-      active.sharedAgent = new SharedAgentSession(() => [...windows].find(candidate => !candidate.closed), config,
-        snapshot => { void active.sharedStatus(snapshot).catch(error => active.fail(error)); });
-    }
     await active.initialize();
   }
   else if (active.config.sessionId !== config.sessionId) { throw new Error("Host session changed"); }
