@@ -1,0 +1,170 @@
+{
+  "Rooms.sys.mjsadd": [
+    [
+      76,
+      76,
+      "  get activeRoomId() { return this.#state.activeRoomId; }\n  get activeRoomName() { return this.#state.get(this.activeRoomId).name; }\n  get roomCount() { return this.#state.rooms.length; }\n\n  // Only retain metadata for this read. SessionStore remains authoritative.\n  #roomRows(tabs, withPreview = false, tabDetails = null) {\n    const rows = this.#state.rooms.map(({ id, name }) => ({ id, name, tabCount: 0 }));\n    const byId = new Map(rows.map((row, i) => [row.id, { row, last: this.#state.rooms[i].lastTabId, found: false }]));\n    if (withPreview) for (const row of rows) row.tab = null;\n    for (const tab of tabs) {\n      const roomId = tab.pinned ? null : this.#roomId(tab);\n      if (tabDetails) tabDetails.push({ roomId, hidden: tab.hidden, selected: tab === this.#browser.selectedTab,\n        pinned: tab.pinned, url: tab.linkedBrowser?.currentURI?.spec ?? \"about:blank\" });\n      const entry = byId.get(roomId);\n      if (!entry) continue;\n      entry.row.tabCount++;\n      if (withPreview && !entry.found) {\n        entry.row.tab ??= tab;\n        if (this.#tabId(tab) === entry.last) {\n          entry.row.tab = tab;\n          entry.found = true;\n        }\n      }\n    }\n    return rows;\n  }\n\n"
+    ],
+    [
+      77,
+      83,
+      "    const tabs = [];\n    const rooms = this.#roomRows(this.#tabs(), false, tabs);\n    return { activeRoomId: this.activeRoomId, rooms, tabs };\n"
+    ],
+    [
+      92,
+      98,
+      "    return this.#roomRows(this.#tabs(), true);\n"
+    ],
+    [
+      100,
+      101,
+      "  renameRoom(id, name) { this.#state.rename(id, name); this.save(); this.#refreshOpenMenu(); }\n"
+    ],
+    [
+      136,
+      139,
+      "  #assign(tab, roomId, current = this.#roomId(tab)) {\n    if (current !== roomId) SessionStore.setCustomTabValue(tab, ROOM_KEY, roomId);\n    if (tab.getAttribute(\"kadasta-room-id\") !== roomId) tab.setAttribute(\"kadasta-room-id\", roomId);\n"
+    ],
+    [
+      164,
+      165,
+      "      const tabs = this.#tabs();\n      for (const tab of tabs) {\n"
+    ],
+    [
+      169,
+      170,
+      "        } else {\n          const current = this.#roomId(tab);\n          this.#assign(tab, ids.has(current) ? current : roomId, current);\n        }\n"
+    ],
+    [
+      171,
+      172,
+      "      let target = tabs.filter(tab => !tab.pinned && this.#roomId(tab) === roomId && !this.#extensionHidden(tab));\n"
+    ],
+    [
+      188,
+      189,
+      "      this.save(); this.#refreshOpenMenu();\n"
+    ],
+    [
+      231,
+      231,
+      "  #refreshOpenMenu() {\n    // popupshowing always builds fresh items for a closed menu.\n    if (this.#popup?.state === \"open\" || this.#popup?.state === \"showing\") this.#renderMenu();\n  }\n\n"
+    ],
+    [
+      235,
+      236,
+      "    for (const room of this.#roomRows(this.#tabs())) {\n"
+    ]
+  ],
+  "Rooms.sys.mjsremove": [
+    [
+      122,
+      149,
+      ""
+    ],
+    [
+      150,
+      153,
+      "    const tabs = this.#tabs();\n    return {\n      activeRoomId: this.#state.activeRoomId,\n      rooms: this.#state.rooms.map(room => ({ id: room.id, name: room.name, tabCount: tabs.filter(tab => !tab.pinned && this.#roomId(tab) === room.id).length })),\n      tabs: tabs.map(tab => ({ roomId: tab.pinned ? null : this.#roomId(tab), hidden: tab.hidden, selected: tab === this.#browser.selectedTab, pinned: tab.pinned, url: tab.linkedBrowser?.currentURI?.spec ?? \"about:blank\" })),\n    };\n"
+    ],
+    [
+      162,
+      163,
+      "    const tabs = this.#tabs();\n    return this.#state.rooms.map(room => {\n      const own = tabs.filter(tab => !tab.pinned && this.#roomId(tab) === room.id);\n      return { id: room.id, name: room.name, tabCount: own.length,\n        tab: own.find(tab => this.#tabId(tab) === room.lastTabId) ?? own[0] ?? null };\n    });\n"
+    ],
+    [
+      165,
+      166,
+      "  renameRoom(id, name) { this.#state.rename(id, name); this.save(); this.#renderMenu(); }\n"
+    ],
+    [
+      201,
+      204,
+      "  #assign(tab, roomId) {\n    if (this.#roomId(tab) !== roomId) SessionStore.setCustomTabValue(tab, ROOM_KEY, roomId);\n    tab.setAttribute(\"kadasta-room-id\", roomId);\n"
+    ],
+    [
+      229,
+      231,
+      "      for (const tab of this.#tabs()) {\n"
+    ],
+    [
+      235,
+      239,
+      "        } else this.#assign(tab, ids.has(this.#roomId(tab)) ? this.#roomId(tab) : roomId);\n"
+    ],
+    [
+      240,
+      241,
+      "      let target = this.#tabs().filter(tab => !tab.pinned && this.#roomId(tab) === roomId && !this.#extensionHidden(tab));\n"
+    ],
+    [
+      257,
+      258,
+      "      this.save(); this.#renderMenu();\n"
+    ],
+    [
+      303,
+      308,
+      ""
+    ],
+    [
+      312,
+      313,
+      "    for (const room of this.snapshot().rooms) {\n"
+    ]
+  ],
+  "ChromeShell.sys.mjsadd": [
+    [
+      90,
+      91,
+      ""
+    ],
+    [
+      92,
+      93,
+      "    selector.setAttribute(\"label\", \"Rooms: \" + this.#rooms.activeRoomName);\n"
+    ],
+    [
+      98,
+      99,
+      "    return { overviewOpen: this.#open, roomCount: this.#rooms.roomCount,\n"
+    ],
+    [
+      109,
+      110,
+      ""
+    ],
+    [
+      119,
+      120,
+      "      button.setAttribute(\"aria-current\", String(room.id === this.#rooms.activeRoomId));\n"
+    ]
+  ],
+  "ChromeShell.sys.mjsremove": [
+    [
+      94,
+      94,
+      "    const state = this.#rooms.snapshot();\n"
+    ],
+    [
+      95,
+      96,
+      "    selector.setAttribute(\"label\", \"Rooms: \" + state.rooms.find(room => room.id === state.activeRoomId).name);\n"
+    ],
+    [
+      101,
+      102,
+      "    return { overviewOpen: this.#open, roomCount: this.#rooms.snapshot().rooms.length,\n"
+    ],
+    [
+      144,
+      144,
+      "    const state = this.#rooms.snapshot();\n"
+    ],
+    [
+      153,
+      154,
+      "      button.setAttribute(\"aria-current\", String(room.id === state.activeRoomId));\n"
+    ]
+  ]
+}

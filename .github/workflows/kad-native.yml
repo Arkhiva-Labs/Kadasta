@@ -1,0 +1,48 @@
+name: Kadasta Desktop native ablation
+on:
+  push:
+    branches: [bench/kad-desktop-001-004]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kad-desktop-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Toolchain and JavaScript checks
+        shell: pwsh
+        run: |
+          python -m pip install uv psutil==6.1.1 marionette-driver==3.7.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          rustup default stable
+          $files = (Get-ChildItem tests/rooms,tests/performance,tests/runtime,tests/stage0,tests/agent -Filter '*.test.mjs').FullName
+          node --experimental-vm-modules --test $files
+      - name: Build pinned Windows x64 Gecko product
+        run: pwsh -NoProfile -File tooling/stage0/build_windows.ps1
+      - name: Run paired native variants
+        run: python -u tests/performance/kad_native.py ${{ matrix.block }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kad-native-${{ matrix.block }}
+          path: artifacts/native/*.jsonl
+          if-no-files-found: warn
+          retention-days: 14
