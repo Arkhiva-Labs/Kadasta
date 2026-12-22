@@ -40,10 +40,10 @@ def bench(root,mask,origin):
     try:
         status=rt.wait_for(lambda:rt.report(session),lambda r:(r.get('user') or {}).get('state')=='ready')
         pid=status['user']['hostPid']
-        stats=metrics(proc.pid)
+        stats=metrics(pid)
         yield dict(phase="startup", wall_s=time.perf_counter()-started, cpu_s=sum(v[2] for v in stats.values()),private_MiB=sum(v[1] for v in stats.values())/2**20)
         time.sleep(3)
-        yield sample(proc.pid,"stage1_agent_off_idle",lambda:time.sleep(6))
+        yield sample(pid,"stage1_agent_off_idle",lambda:time.sleep(6))
     finally:
         if 'pid' in locals(): rt.close_browser(pid)
         proc.wait(timeout=100)
