@@ -1,0 +1,10 @@
+[package]
+name = "kadasta-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+kadasta-protocol.workspace = true
+serde_json.workspace = true

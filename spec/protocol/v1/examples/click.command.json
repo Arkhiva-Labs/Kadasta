@@ -1,0 +1,17 @@
+{
+  "protocol": "kadasta/1",
+  "kind": "command",
+  "commandId": "cmd_click_02",
+  "taskId": "task_demo",
+  "grantId": "grant_demo",
+  "hostBootId": "boot_demo",
+  "controlEpoch": 2,
+  "policyRevision": 1,
+  "timeoutMs": 5000,
+  "operation": {
+    "op": "click",
+    "pageId": "page_demo",
+    "ref": "ref_demo_button",
+    "postcondition": {"kind": "text", "frameId": "frame_demo", "includes": "Saved"}
+  }
+}

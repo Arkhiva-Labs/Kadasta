@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matched article workload</title>
+<style>
+html,body{margin:0;padding:0;background:#f6f5f1;color:#202124;font:14px system-ui,sans-serif}
+main{width:760px;margin:24px auto}article{border:1px solid #c9c8c3;background:#fff;margin:8px 0;padding:10px;min-height:42px}
+button{font:inherit}#status{position:absolute;left:-10000px}
+</style>
+<main id="root"><h1>Matched article</h1><p id="status">ready</p><section id="cards"></section></main>
+<script>
+const VERSION='matched-ram/1', token=new URL(location.href).searchParams.get('token'), page='article';
+const post=body=>fetch('/beacon?token='+encodeURIComponent(token)+'&page='+page,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:VERSION,page,...body})});
+const viewport=()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,visibility:document.visibilityState});
+const nodes=()=>({cards:document.querySelectorAll('article').length,buttons:document.querySelectorAll('button').length,tableRows:0,retained:0,canvas:0});
+let resizeQueued=false;addEventListener('resize',()=>{if(!resizeQueued){resizeQueued=true;requestAnimationFrame(()=>{resizeQueued=false;post({event:'ready',viewport:viewport(),counts:nodes(),resize:true})})}});
+function checksum(value){let h=2166136261;for(const c of String(value)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return h>>>0}
+function build(){const box=document.querySelector('#cards');for(let i=0;i<300;i++){const card=document.createElement('article'),button=document.createElement('button');card.dataset.index=i;card.innerHTML='<h2>Card '+i+'</h2><p>Deterministic card '+(i*17)+'</p>';button.textContent='Open '+i;button.addEventListener('click',()=>{card.dataset.open='1';card.querySelector('p').textContent='Opened '+i});card.append(button);box.append(card)}}
+async function control(){const response=await fetch('/control?token='+encodeURIComponent(token)+'&page='+page);if(response.status===204)return {op:'finish'};return response.json()}
+async function run(){let checksumValue=0;const buttons=[...document.querySelectorAll('button')];for(let i=0;i<200;i++){buttons[i].click();checksumValue=checksum(checksumValue+':'+i+':'+buttons[i].textContent)}scrollTo(0,Math.min(600,document.body.scrollHeight));await post({event:'done',actionCount:200,checksum:checksumValue,retainedArrayLen:0,viewport:viewport(),visibility:document.visibilityState,nodes:nodes()});const command=await control();if(command.op==='advance')location.assign('/page/'+command.page+'.html?token='+encodeURIComponent(token))}
+addEventListener('load',async()=>{build();await post({event:'ready',viewport:viewport(),counts:nodes()});const command=await control();if(command.op==='run')run();});
+</script>

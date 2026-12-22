@@ -1,0 +1,12 @@
+{
+  "protocol": "kadasta/1",
+  "kind": "command",
+  "commandId": "cmd_observe_01",
+  "taskId": "task_demo",
+  "grantId": "grant_demo",
+  "hostBootId": "boot_demo",
+  "controlEpoch": 2,
+  "policyRevision": 1,
+  "timeoutMs": 5000,
+  "operation": {"op": "observe", "pageId": "page_demo", "scope": {"kind": "viewport"}}
+}

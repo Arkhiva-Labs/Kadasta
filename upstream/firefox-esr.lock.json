@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "channel": "esr",
+  "release": "153.5.1esr",
+  "runtimeVersion": "153.5.1",
+  "buildId": "20261019143936",
+  "source": {
+    "repository": "https://hg.mozilla.org/releases/mozilla-esr153",
+    "revision": "46f5f658a8fe6751cb4ef704999da57fb1bf1ea2"
+  },
+  "artifacts": {
+    "windows-x86_64": {
+      "url": "https://archive.mozilla.org/pub/firefox/releases/153.5.1esr/win64/en-US/Firefox%20Setup%20153.5.1esr.exe",
+      "fileName": "Firefox Setup 153.5.1esr.exe",
+      "manifestUrl": "https://archive.mozilla.org/pub/firefox/releases/153.5.1esr/SHA512SUMS",
+      "manifestPath": "win64/en-US/Firefox Setup 153.5.1esr.exe",
+      "sha512": "7e26945796cb57670ad136f553d44c0618559eda8222c18c1f85e276d290481703ff7582aaf922fdac2c84505b2f974f4281230784e421fcb07a1875ada9cf62"
+    }
+  },
+  "provenance": "Official Mozilla archive SHA512SUMS; extracted application.ini/platform.ini source revision and build ID; Windows Authenticode signer checked as Mozilla Corporation. No Gecko source compilation is implied."
+}

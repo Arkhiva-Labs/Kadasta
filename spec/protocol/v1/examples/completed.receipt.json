@@ -1,0 +1,14 @@
+{
+  "protocol": "kadasta/1",
+  "kind": "receipt",
+  "commandId": "cmd_click_02",
+  "taskId": "task_demo",
+  "hostBootId": "boot_demo",
+  "controlEpoch": 2,
+  "sequence": 7,
+  "state": "completed",
+  "terminal": true,
+  "dispatch": "yes",
+  "effect": "postcondition-observed",
+  "spansMs": {}
+}

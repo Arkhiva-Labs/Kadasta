@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "repository": "https://github.com/citrolabs/ego-lite",
+  "commit": "aecc5831fc5a9ea01a078b632185992a3a7ac448",
+  "license": "MIT",
+  "purpose": "Optional Windows-first SDK compatibility reference; not Kadasta's Gecko runtime",
+  "contract": "https://github.com/citrolabs/ego-lite/blob/aecc5831fc5a9ea01a078b632185992a3a7ac448/docs/native-bindings-api.md",
+  "files": {
+    "ego-sdk.mjs": { "bytes": 831850, "sha256": "32d98cb1f256becb9b6f9148a1a9a1ef8f229dbb9326d0e622861644a50f41f7" },
+    "LICENSE": { "bytes": 1087, "sha256": "e5715cb0fc3f51d5db967b9c68983a0c32ff877d4382fa8cdda47dcf3d73b117" },
+    "ACORN-LICENSE": { "bytes": 1099, "sha256": "76a876cf886ff9be2a8b5e2e86514fed06223c8c9f0c1e9ee9606e93841e00b7" },
+    "PROVENANCE.md": { "bytes": 705, "sha256": "52f3ce18620b75e2b532fe70eae000ec86192ecd95ce226035349e78cc036a85" }
+  }
+}

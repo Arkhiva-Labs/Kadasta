@@ -1,0 +1,11 @@
+{
+  "schema": "matched-large-inputs/1",
+  "reason": "APORIA direct input limit is256MiB. These installed files are bound by this frozen manifest and verified by the trusted harness before launching Ego.",
+  "files": [
+    {
+      "path": "C:\\Program Files\\Citro Labs\\ego lite\\Application\\0.6.0.16\\chrome.dll",
+      "size": 323404104,
+      "sha256": "209900ee75cff8555ac50585112a7d7b6c23edbcdbd2d0e9e4c0d2550115d820"
+    }
+  ]
+}

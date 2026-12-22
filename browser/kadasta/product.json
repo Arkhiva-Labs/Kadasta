@@ -1,0 +1,7 @@
+{
+  "name": "Kadasta",
+  "vendor": "Kadasta",
+  "remotingName": "kadasta",
+  "engineExecutable": "kadasta-host.exe",
+  "applicationIni": "browser/application.ini"
+}

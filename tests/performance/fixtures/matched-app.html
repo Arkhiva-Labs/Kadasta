@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matched application workload</title>
+<style>
+html,body{margin:0;padding:0;background:#f6f5f1;color:#202124;font:14px system-ui,sans-serif}
+main{width:760px;margin:24px auto}table{width:100%;border-collapse:collapse;background:#fff}td{border:1px solid #c9c8c3;padding:4px}button{font:inherit}#status{position:absolute;left:-10000px}
+</style>
+<main id="root"><h1>Matched application</h1><p id="status">ready</p><table><tbody id="rows"></tbody></table><canvas id="plot" width="512" height="256"></canvas></main>
+<script>
+const VERSION='matched-ram/1', token=new URL(location.href).searchParams.get('token'), page='app';
+const post=body=>fetch('/beacon?token='+encodeURIComponent(token)+'&page='+page,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({version:VERSION,page,...body})});
+const viewport=()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,visibility:document.visibilityState});
+const nodes=()=>({cards:0,buttons:document.querySelectorAll('button').length,tableRows:document.querySelectorAll('tbody tr').length,retained:retained.length,canvas:document.querySelectorAll('canvas').length});
+let resizeQueued=false;addEventListener('resize',()=>{if(!resizeQueued){resizeQueued=true;requestAnimationFrame(()=>{resizeQueued=false;post({event:'ready',viewport:viewport(),counts:nodes(),resize:true})})}});
+function checksum(value){let h=2166136261;for(const c of String(value)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)>>>0}return h>>>0}
+const retained=Array.from({length:20000},(_,i)=>({id:i,value:(i*17)%997}));
+function build(){const box=document.querySelector('#rows');for(let i=0;i<1000;i++){const row=document.createElement('tr'),cell=document.createElement('td'),label=document.createElement('span'),button=document.createElement('button');label.textContent='Row '+i+' value '+((i*17)%997);button.textContent='Open '+i;button.addEventListener('click',()=>{row.dataset.open='1';label.textContent='Opened '+i+' value '+((i*17)%997)});cell.append(label,' ',button);row.append(cell);box.append(row)}const context=document.querySelector('#plot').getContext('2d');context.fillStyle='#224b44';for(let i=0;i<64;i++)context.fillRect(i*8,256-((i*17)%240),6,(i*17)%240)}
+async function control(){const response=await fetch('/control?token='+encodeURIComponent(token)+'&page='+page);if(response.status===204)return {op:'finish'};return response.json()}
+async function run(){let checksumValue=0;const buttons=[...document.querySelectorAll('button')];for(let i=0;i<200;i++){buttons[i].click();checksumValue=checksum(checksumValue+':'+i+':'+buttons[i].textContent)}scrollTo(0,Math.min(600,document.body.scrollHeight));await post({event:'done',actionCount:200,checksum:checksumValue,retainedArrayLen:retained.length,viewport:viewport(),visibility:document.visibilityState,nodes:nodes()});const command=await control();if(command.op==='advance')location.assign('/page/'+command.page+'.html?token='+encodeURIComponent(token))}
+addEventListener('load',async()=>{build();await post({event:'ready',viewport:viewport(),counts:nodes()});const command=await control();if(command.op==='run')run();});
+</script>

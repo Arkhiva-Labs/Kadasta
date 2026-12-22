@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kadasta:protocol:v1:agent-command",
+  "title": "Kadasta proposed agent command",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["protocol", "kind", "commandId", "taskId", "grantId", "hostBootId", "controlEpoch", "policyRevision", "timeoutMs", "operation"],
+  "properties": {
+    "protocol": {"const": "kadasta/1"},
+    "kind": {"const": "command"},
+    "commandId": {"$ref": "#/$defs/id"},
+    "taskId": {"$ref": "#/$defs/id"},
+    "grantId": {"$ref": "#/$defs/id"},
+    "hostBootId": {"$ref": "#/$defs/id"},
+    "controlEpoch": {"$ref": "#/$defs/generation"},
+    "policyRevision": {"$ref": "#/$defs/generation"},
+    "timeoutMs": {"type": "integer", "minimum": 1, "maximum": 30000},
+    "operation": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "url", "until"],
+          "properties": {
+            "op": {"const": "navigate"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "url": {"type": "string", "minLength": 1, "maxLength": 8192, "pattern": "^https?://"},
+            "until": {"enum": ["commit", "dom-ready"]}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "scope"],
+          "properties": {
+            "op": {"const": "observe"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "scope": {
+              "oneOf": [
+                {"type": "object", "additionalProperties": false, "required": ["kind"], "properties": {"kind": {"enum": ["full", "viewport"]}}},
+                {"type": "object", "additionalProperties": false, "required": ["kind", "rootRef"], "properties": {"kind": {"const": "subtree"}, "rootRef": {"$ref": "#/$defs/id"}}}
+              ]
+            }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "ref", "maxBytes"],
+          "properties": {
+            "op": {"const": "readText"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "ref": {"$ref": "#/$defs/id"},
+            "maxBytes": {"type": "integer", "minimum": 1, "maximum": 65536}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "ref"],
+          "properties": {
+            "op": {"const": "click"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "ref": {"$ref": "#/$defs/id"},
+            "postcondition": {"$ref": "#/$defs/postcondition"}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "ref", "value"],
+          "properties": {
+            "op": {"const": "fill"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "ref": {"$ref": "#/$defs/id"},
+            "value": {"type": "string", "maxLength": 16384},
+            "postcondition": {"$ref": "#/$defs/postcondition"}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "ref", "deltaX", "deltaY"],
+          "properties": {
+            "op": {"const": "scroll"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "ref": {"$ref": "#/$defs/id"},
+            "deltaX": {"type": "number", "minimum": -10000, "maximum": 10000},
+            "deltaY": {"type": "number", "minimum": -10000, "maximum": 10000}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["op", "pageId", "ref", "key", "modifiers"],
+          "properties": {
+            "op": {"const": "press"},
+            "pageId": {"$ref": "#/$defs/id"},
+            "ref": {"$ref": "#/$defs/id"},
+            "key": {"enum": ["Enter", "Tab", "Escape", "Space", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]},
+            "modifiers": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"enum": ["Alt", "Control", "Meta", "Shift"]}}
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$"},
+    "generation": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+    "postcondition": {
+      "oneOf": [
+        {"type": "object", "additionalProperties": false, "required": ["kind", "exact"], "properties": {"kind": {"const": "url"}, "exact": {"type": "string", "minLength": 1, "maxLength": 8192, "pattern": "^https?://"}}},
+        {"type": "object", "additionalProperties": false, "required": ["kind", "frameId", "includes"], "properties": {"kind": {"const": "text"}, "frameId": {"$ref": "#/$defs/id"}, "includes": {"type": "string", "minLength": 1, "maxLength": 1024}}}
+      ]
+    }
+  }
+}

@@ -1,0 +1,52 @@
+# Local browser profiles, runtime state and downloaded binaries
+/work/
+/.upstream/
+
+# Generated reports, screenshots and private design references
+/artifacts/
+/.forma/
+
+# Only the two production sources are needed to rebuild the branding.
+/design/brand/*
+!/design/brand/current/
+/design/brand/current/*
+!/design/brand/current/kadasta-logo.png
+!/design/brand/current/kadasta-wordmark.svg
+
+# Keep published research and the input manifest required by matched_ram.py.
+/docs/research/*
+!/docs/research/gecko-framework/
+!/docs/research/ram-footprint/
+!/docs/research/matched-ram/
+/docs/research/*/*
+!/docs/research/gecko-framework/evidence.md
+!/docs/research/ram-footprint/results.md
+!/docs/research/matched-ram/external-large-inputs-v1.json
+
+# Rust builds and assembled distributions (keep Cargo.lock tracked)
+/target/
+/dist/
+
+# Node tooling
+node_modules/
+
+# Python tooling caches and local environments
+__pycache__/
+*.py[cod]
+/.venv/
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Editor and OS metadata
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini

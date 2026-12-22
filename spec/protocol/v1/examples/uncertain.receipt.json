@@ -1,0 +1,15 @@
+{
+  "protocol": "kadasta/1",
+  "kind": "receipt",
+  "commandId": "cmd_click_02",
+  "taskId": "task_demo",
+  "hostBootId": "boot_demo",
+  "controlEpoch": 2,
+  "sequence": 7,
+  "state": "outcome-uncertain",
+  "terminal": true,
+  "dispatch": "unknown",
+  "effect": "unknown",
+  "error": {"code": "DEADLINE_EXCEEDED", "message": "The effect may have occurred. Inspect before issuing another action.", "retry": "inspect-first"},
+  "spansMs": {}
+}
